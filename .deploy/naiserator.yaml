@@ -42,8 +42,8 @@ spec:
     scalingStrategy:
       cpu:
         thresholdPercentage: 75
-      scaleUpStabilizationWindowSeconds: 45
-      scaleDownStabilizationWindowSeconds: 1800
+      scaleUpStabilizationWindowSeconds: 60
+      scaleDownStabilizationWindowSeconds: 3500
   resources:
     limits:
       memory: "{{limits.mem}}"
