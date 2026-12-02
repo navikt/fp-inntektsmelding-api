@@ -64,11 +64,10 @@ public class AuthTjeneste {
             response.authorization_details().getFirst().systemuser_id().getFirst());
 
         if (!ENV.isProd()) {
-            var consumerId = response.consumer().id();
             var systemuserOrg = response.authorization_details().getFirst().systemuser_org().id();
             var systemuserId = response.authorization_details().getFirst().systemuser_id().getFirst();
             LOG.info("Token validering vellykket, consumerId: {}, systemuser_org: {}, systemuser_id: {}",
-                consumerId.substring(Math.max(0, consumerId.length() - 3)),
+                response.consumer().id(),
                 systemuserOrg.substring(Math.max(0, systemuserOrg.length() - 3)),
                 systemuserId.substring(Math.max(0, systemuserId.length() - 3)));
         }
