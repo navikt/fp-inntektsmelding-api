@@ -1,10 +1,13 @@
 package no.nav.foreldrepenger.inntektsmelding.api.server.auth.altinnPdp;
 
 import java.net.URI;
+import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.Metrics;
 import no.nav.foreldrepenger.inntektsmelding.api.server.auth.altinn.AltinnTokenExchangeKlient;
 import no.nav.foreldrepenger.konfig.Environment;
 import no.nav.vedtak.felles.integrasjon.rest.RestClient;
@@ -12,6 +15,7 @@ import no.nav.vedtak.felles.integrasjon.rest.RestClientConfig;
 import no.nav.vedtak.felles.integrasjon.rest.RestConfig;
 import no.nav.vedtak.felles.integrasjon.rest.RestRequest;
 import no.nav.vedtak.felles.integrasjon.rest.TokenFlow;
+import no.nav.vedtak.util.LRUCache;
 
 @RestClientConfig(tokenConfig = TokenFlow.NO_AUTH_NEEDED, endpointProperty = "altinn.tre.base.url", endpointDefault = "https://platform.altinn.no")
 public class PdpKlient {
@@ -19,18 +23,32 @@ public class PdpKlient {
     private static final Logger logger = LoggerFactory.getLogger(PdpKlient.class);
     private static final Logger secureLogger = LoggerFactory.getLogger("secureLogger");
 
+    // Bestemmer hvor lenge en tilbaketrukket tilgang i Altinn fortsatt kan gi tilgang her.
+    private static final long TILGANG_CACHE_TTL_MS = TimeUnit.MINUTES.toMillis(5);
+    private static final int TILGANG_CACHE_STØRRELSE = 10_000;
+    private static final Counter CACHE_TREFF = Metrics.counter("fp.altinn.tilgang.cache", "resultat", "treff");
+    private static final Counter CACHE_BOM = Metrics.counter("fp.altinn.tilgang.cache", "resultat", "bom");
+
     private final String baseUrl;
     private final String subscriptionKey;
     private static PdpKlient instance;
     private final RestClient restClient;
     private final AltinnTokenExchangeKlient altinnTokenExchangeKlient;
+    private final LRUCache<String, Boolean> innvilgetTilgangCache = new LRUCache<>(TILGANG_CACHE_STØRRELSE, TILGANG_CACHE_TTL_MS);
 
 
     private PdpKlient() {
-        this.restClient = RestClient.client();
-        this.baseUrl = ENV.getRequiredProperty("altinn.tre.base.url");
-        this.subscriptionKey = ENV.getRequiredProperty("ALTINN_TRE_SUBSCRIPTION_KEY");
-        this.altinnTokenExchangeKlient = AltinnTokenExchangeKlient.instance();
+        this(RestClient.client(),
+            AltinnTokenExchangeKlient.instance(),
+            ENV.getRequiredProperty("altinn.tre.base.url"),
+            ENV.getRequiredProperty("ALTINN_TRE_SUBSCRIPTION_KEY"));
+    }
+
+    PdpKlient(RestClient restClient, AltinnTokenExchangeKlient altinnTokenExchangeKlient, String baseUrl, String subscriptionKey) {
+        this.restClient = restClient;
+        this.altinnTokenExchangeKlient = altinnTokenExchangeKlient;
+        this.baseUrl = baseUrl;
+        this.subscriptionKey = subscriptionKey;
     }
 
     public static synchronized PdpKlient instance() {
@@ -42,8 +60,26 @@ public class PdpKlient {
         return inst;
     }
 
+    // cacher kun Permit
     public boolean systemHarRettighetForOrganisasjon(String systembrukerId, String orgnummer, String ressurs) throws PdpClientException {
-        return pdpKall(new System(systembrukerId, "urn:altinn:systemuser:uuid"), orgnummer, ressurs).harTilgang();
+        var cacheKey = cacheKey(systembrukerId, orgnummer, ressurs);
+        if (cacheKey != null && innvilgetTilgangCache.get(cacheKey) != null) {
+            CACHE_TREFF.increment();
+            return true;
+        }
+        CACHE_BOM.increment();
+        var harTilgang = pdpKall(new System(systembrukerId, "urn:altinn:systemuser:uuid"), orgnummer, ressurs).harTilgang();
+        if (harTilgang && cacheKey != null) {
+            innvilgetTilgangCache.put(cacheKey, Boolean.TRUE);
+        }
+        return harTilgang;
+    }
+
+    private static String cacheKey(String systembrukerId, String orgnummer, String ressurs) {
+        if (systembrukerId == null || orgnummer == null || ressurs == null) {
+            return null;
+        }
+        return systembrukerId + "|" + orgnummer + "|" + ressurs;
     }
 
     private PdpResponse pdpKall(System system, String orgnummer, String ressurs) throws PdpClientException {
