@@ -9,16 +9,20 @@ import org.slf4j.LoggerFactory;
 
 import no.nav.foreldrepenger.inntektsmelding.api.server.exceptions.EksponertFeilmelding;
 import no.nav.foreldrepenger.inntektsmelding.api.server.exceptions.InntektsmeldingAPIException;
+import io.opentelemetry.api.trace.Span;
 import no.nav.foreldrepenger.konfig.Environment;
+import no.nav.vedtak.log.mdc.MDCOperations;
 import no.nav.vedtak.sikkerhet.kontekst.KontekstHolder;
 import no.nav.vedtak.sikkerhet.oidc.token.TokenString;
 import no.nav.vedtak.sikkerhet.oidc.token.texas.IdProvider;
 import no.nav.vedtak.sikkerhet.oidc.token.texas.IntrospectTokenRequest;
+import no.nav.vedtak.sikkerhet.oidc.token.texas.IntrospectTokenResponse;
 import no.nav.vedtak.sikkerhet.oidc.token.texas.TexasTokenKlient;
 
 public class AuthTjeneste {
     private static final Environment ENV = Environment.current();
     private static final Logger LOG = LoggerFactory.getLogger(AuthTjeneste.class);
+    static final String SPAN_ATTRIBUTT_CONSUMER_ID = "consumer.id";
 
     private final TexasTokenKlient tokenKlient;
 
@@ -38,6 +42,8 @@ public class AuthTjeneste {
             LOG.info("Token er inaktivt. Token introspect respons: {}", response.error());
             throw new InntektsmeldingAPIException(EksponertFeilmelding.UTGAATT_TOKEN, Response.Status.UNAUTHORIZED);
         }
+
+        settConsumerIdForSporing(response);
 
         List<String> scopes = List.of(response.scope().split(" "));
         var gyldigScope = "nav:inntektsmelding/foreldrepenger";
@@ -68,5 +74,15 @@ public class AuthTjeneste {
         }
 
         KontekstHolder.setKontekst(tokenKontekst);
+    }
+
+    // consumerId er LPS-leverandørens orgnummer fra Maskinporten (ikke personopplysning)
+    private static void settConsumerIdForSporing(IntrospectTokenResponse response) {
+        if (response.consumer() == null || response.consumer().id() == null) {
+            return;
+        }
+        var consumerId = response.consumer().id();
+        MDCOperations.putConsumerId(consumerId);
+        Span.current().setAttribute(SPAN_ATTRIBUTT_CONSUMER_ID, consumerId);
     }
 }
