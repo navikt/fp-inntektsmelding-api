@@ -36,7 +36,7 @@ public class AuthTjeneste {
 
     protected AuthTjeneste(TexasTokenKlient tokenKlient) {
         this.tokenKlient = tokenKlient;
-        this.tokenCache = new LRUCache<>(10000, TimeUnit.MILLISECONDS.convert(59, TimeUnit.MINUTES));
+        this.tokenCache = new LRUCache<>(10000, TimeUnit.MILLISECONDS.convert(10, TimeUnit.MINUTES));
     }
 
     public void validerOgSettKontekst(TokenString tokenString) {
