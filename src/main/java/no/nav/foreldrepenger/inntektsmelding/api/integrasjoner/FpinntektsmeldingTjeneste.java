@@ -6,7 +6,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
-import jakarta.enterprise.context.Dependent;
+import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
 import no.nav.foreldrepenger.inntektsmelding.api.forespørsel.Forespørsel;
@@ -37,7 +37,7 @@ import no.nav.foreldrepenger.inntektsmelding.imapi.inntektsmelding.SendInntektsm
 import no.nav.foreldrepenger.inntektsmelding.imapi.inntektsmelding.SendInntektsmeldingResponse;
 import no.nav.vedtak.konfig.Tid;
 
-@Dependent
+@ApplicationScoped
 public class FpinntektsmeldingTjeneste {
     private FpinntektsmeldingKlient fpinntektsmeldingKlient;
 
