@@ -23,7 +23,7 @@ public class PdpKlient {
     private static final Logger logger = LoggerFactory.getLogger(PdpKlient.class);
     private static final Logger secureLogger = LoggerFactory.getLogger("secureLogger");
 
-    private static final long TILGANG_CACHE_TTL_MS = TimeUnit.MINUTES.toMillis(5);
+    private static final long TILGANG_CACHE_TTL_MS = TimeUnit.MINUTES.toMillis(10);
     private static final int TILGANG_CACHE_STØRRELSE = 10_000;
     private static final Counter CACHE_TREFF = Metrics.counter("fp.altinn.tilgang.cache", "resultat", "treff");
     private static final Counter CACHE_BOM = Metrics.counter("fp.altinn.tilgang.cache", "resultat", "bom");
