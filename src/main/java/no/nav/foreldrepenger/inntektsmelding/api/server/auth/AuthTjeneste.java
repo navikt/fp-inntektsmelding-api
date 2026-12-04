@@ -1,15 +1,17 @@
 package no.nav.foreldrepenger.inntektsmelding.api.server.auth;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import jakarta.ws.rs.core.Response;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import io.opentelemetry.api.trace.Span;
 import no.nav.foreldrepenger.inntektsmelding.api.server.exceptions.EksponertFeilmelding;
 import no.nav.foreldrepenger.inntektsmelding.api.server.exceptions.InntektsmeldingAPIException;
-import io.opentelemetry.api.trace.Span;
 import no.nav.foreldrepenger.konfig.Environment;
 import no.nav.vedtak.log.mdc.MDCOperations;
 import no.nav.vedtak.sikkerhet.kontekst.KontekstHolder;
@@ -18,11 +20,13 @@ import no.nav.vedtak.sikkerhet.oidc.token.texas.IdProvider;
 import no.nav.vedtak.sikkerhet.oidc.token.texas.IntrospectTokenRequest;
 import no.nav.vedtak.sikkerhet.oidc.token.texas.IntrospectTokenResponse;
 import no.nav.vedtak.sikkerhet.oidc.token.texas.TexasTokenKlient;
+import no.nav.vedtak.util.LRUCache;
 
 public class AuthTjeneste {
     private static final Environment ENV = Environment.current();
     private static final Logger LOG = LoggerFactory.getLogger(AuthTjeneste.class);
     static final String SPAN_ATTRIBUTT_CONSUMER_ID = "consumer.id";
+    private final LRUCache<String, IntrospectTokenResponse> tokenCache;
 
     private final TexasTokenKlient tokenKlient;
 
@@ -32,16 +36,23 @@ public class AuthTjeneste {
 
     protected AuthTjeneste(TexasTokenKlient tokenKlient) {
         this.tokenKlient = tokenKlient;
+        this.tokenCache = new LRUCache<>(10000, TimeUnit.MILLISECONDS.convert(10, TimeUnit.MINUTES));
     }
 
     public void validerOgSettKontekst(TokenString tokenString) {
 
-        var response = tokenKlient.introspectToken(new IntrospectTokenRequest(IdProvider.MASKINPORTEN, tokenString.token()));
-
-        if (!response.active()) {
-            LOG.info("Token er inaktivt. Token introspect respons: {}", response.error());
-            throw new InntektsmeldingAPIException(EksponertFeilmelding.UTGAATT_TOKEN, Response.Status.UNAUTHORIZED);
+        var cachedResponse = tokenCache.get(tokenString.token());
+        if (cachedResponse == null  || !aktivtToken(cachedResponse)) {
+            var hentet = tokenKlient.introspectToken(new IntrospectTokenRequest(IdProvider.MASKINPORTEN, tokenString.token()));
+            if (!hentet.active()) {
+                LOG.info("Token er inaktivt. Token introspect respons: {}", hentet.error());
+                tokenCache.remove(tokenString.token());
+                throw new InntektsmeldingAPIException(EksponertFeilmelding.UTGAATT_TOKEN, Response.Status.UNAUTHORIZED);
+            }
+            tokenCache.put(tokenString.token(), hentet);
         }
+
+        var response = tokenCache.get(tokenString.token());
 
         settConsumerIdForSporing(response);
 
@@ -73,6 +84,13 @@ public class AuthTjeneste {
         }
 
         KontekstHolder.setKontekst(tokenKontekst);
+    }
+
+    private boolean aktivtToken(IntrospectTokenResponse response) {
+        if (!response.active()) {
+            return false;
+        }
+        return System.currentTimeMillis() < Instant.ofEpochSecond(response.exp()).toEpochMilli();
     }
 
     // consumerId er LPS-leverandørens orgnummer fra Maskinporten (ikke personopplysning)
