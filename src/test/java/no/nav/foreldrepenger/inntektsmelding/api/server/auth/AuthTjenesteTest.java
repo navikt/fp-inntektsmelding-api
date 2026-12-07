@@ -11,15 +11,11 @@ import no.nav.vedtak.sikkerhet.oidc.token.texas.IntrospectTokenRequest;
 import no.nav.vedtak.sikkerhet.oidc.token.texas.IntrospectTokenResponse;
 import no.nav.vedtak.sikkerhet.oidc.token.texas.TexasTokenKlient;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.slf4j.MDC;
-
-import no.nav.vedtak.log.mdc.MDCOperations;
 
 import no.nav.foreldrepenger.inntektsmelding.api.server.exceptions.EksponertFeilmelding;
 import no.nav.foreldrepenger.inntektsmelding.api.server.exceptions.InntektsmeldingAPIException;
@@ -37,12 +33,6 @@ class AuthTjenesteTest {
     @BeforeEach
     void setUp() {
         authTjeneste = new AuthTjeneste(authKlient);
-    }
-
-    @AfterEach
-    void tearDown() {
-        MDC.clear();
-        KontekstHolder.fjernKontekst();
     }
 
     @Test
@@ -117,18 +107,6 @@ class AuthTjenesteTest {
         var tokenKontekst = (TokenKontekst) kontekst;
         assertThat(tokenKontekst.getSystemUserId()).isEqualTo(systemuser);
         assertThat(tokenKontekst.getOrganisasjonNummer().orgnr()).isEqualTo(orgnr);
-        assertThat(MDCOperations.getConsumerId()).isEqualTo("minId");
-    }
-
-    @Test
-    void skal_sette_consumerId_i_mdc_selv_om_scope_er_feil() {
-        var tokenString = new TokenString("123");
-        var introspectTokenRequest = new IntrospectTokenRequest(IdProvider.MASKINPORTEN, tokenString.token());
-        when(authKlient.introspectToken(introspectTokenRequest)).thenReturn(createIntrospectTokenResponse(true, "ugyldigScope", "minId", List.of()));
-
-        assertThrows(InntektsmeldingAPIException.class, () -> authTjeneste.validerOgSettKontekst(tokenString));
-
-        assertThat(MDCOperations.getConsumerId()).isEqualTo("minId");
     }
 
     private static IntrospectTokenResponse createIntrospectTokenResponse(boolean active, String scope, String consumerId, List<IntrospectTokenResponse.AuthorizationDetails> authorizationDetails) {
