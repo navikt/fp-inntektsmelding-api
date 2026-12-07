@@ -41,9 +41,9 @@ spec:
     max: {{maxReplicas}}
     scalingStrategy:
       cpu:
-        thresholdPercentage: 75
+        thresholdPercentage: 60
       scaleUpStabilizationWindowSeconds: 60
-      scaleDownStabilizationWindowSeconds: 3500
+      scaleDownStabilizationWindowSeconds: 3600
   resources:
     limits:
       memory: "{{limits.mem}}"

@@ -13,8 +13,6 @@ import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.Provider;
 
-import no.nav.vedtak.log.mdc.MDCOperations;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -23,6 +21,7 @@ import no.nav.foreldrepenger.inntektsmelding.api.server.app.api.OpenApiRest;
 import no.nav.foreldrepenger.inntektsmelding.api.server.exceptions.EksponertFeilmelding;
 import no.nav.foreldrepenger.inntektsmelding.api.server.exceptions.InntektsmeldingAPIException;
 import no.nav.foreldrepenger.konfig.Environment;
+import no.nav.vedtak.log.mdc.MDCOperations;
 import no.nav.vedtak.sikkerhet.jaxrs.AuthenticationFilterDelegate;
 import no.nav.vedtak.sikkerhet.kontekst.KontekstHolder;
 import no.nav.vedtak.sikkerhet.oidc.token.TokenString;
@@ -34,14 +33,9 @@ public class AutentiseringFilter implements ContainerRequestFilter, ContainerRes
     public static final String X_CORRELATION_ID = "X-Correlation-Id";
     private static final Logger LOG = LoggerFactory.getLogger(AutentiseringFilter.class);
     private static final Environment ENV = Environment.current();
-    private final AuthTjeneste authTjeneste;
 
     @Context
     private ResourceInfo resourceinfo;
-
-    public AutentiseringFilter() {
-        this.authTjeneste = new AuthTjeneste();
-    }
 
     @Override
     public void filter(ContainerRequestContext req, ContainerResponseContext res) {
@@ -78,7 +72,7 @@ public class AutentiseringFilter implements ContainerRequestFilter, ContainerRes
 
         LOG.trace("{} i klasse {}", method.getName(), method.getDeclaringClass());
         fjernKontekstHvisFinnes();
-        authTjeneste.validerOgSettKontekst(tokenFromHeader.get());
+        AuthTjeneste.instance().validerOgSettKontekst(tokenFromHeader.get());
     }
 
     private void fjernKontekstHvisFinnes() {

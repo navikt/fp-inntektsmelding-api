@@ -1,6 +1,8 @@
 package no.nav.foreldrepenger.inntektsmelding.api.server.auth;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import jakarta.ws.rs.core.Response;
 
@@ -14,13 +16,20 @@ import no.nav.vedtak.sikkerhet.kontekst.KontekstHolder;
 import no.nav.vedtak.sikkerhet.oidc.token.TokenString;
 import no.nav.vedtak.sikkerhet.oidc.token.texas.IdProvider;
 import no.nav.vedtak.sikkerhet.oidc.token.texas.IntrospectTokenRequest;
+import no.nav.vedtak.sikkerhet.oidc.token.texas.IntrospectTokenResponse;
 import no.nav.vedtak.sikkerhet.oidc.token.texas.TexasTokenKlient;
+import no.nav.vedtak.util.LRUCache;
 
 public class AuthTjeneste {
     private static final Environment ENV = Environment.current();
     private static final Logger LOG = LoggerFactory.getLogger(AuthTjeneste.class);
+    private final LRUCache<String, IntrospectTokenResponse> tokenCache;
+    private static final long TOKEN_CACHE_TTL_MS = TimeUnit.MINUTES.toMillis(10);
+    private static final int TOKEN_CACHE_STØRRELSE = 10_000;
 
     private final TexasTokenKlient tokenKlient;
+
+    private static AuthTjeneste instance;
 
     public AuthTjeneste() {
         this(TexasTokenKlient.instance());
@@ -28,16 +37,21 @@ public class AuthTjeneste {
 
     protected AuthTjeneste(TexasTokenKlient tokenKlient) {
         this.tokenKlient = tokenKlient;
+        this.tokenCache = new LRUCache<>(TOKEN_CACHE_STØRRELSE, TOKEN_CACHE_TTL_MS);
+    }
+
+    public static synchronized AuthTjeneste instance() {
+        var inst = instance;
+        if (inst == null) {
+            inst = new AuthTjeneste();
+            instance = inst;
+        }
+        return inst;
     }
 
     public void validerOgSettKontekst(TokenString tokenString) {
 
-        var response = tokenKlient.introspectToken(new IntrospectTokenRequest(IdProvider.MASKINPORTEN, tokenString.token()));
-
-        if (!response.active()) {
-            LOG.info("Token er inaktivt. Token introspect respons: {}", response.error());
-            throw new InntektsmeldingAPIException(EksponertFeilmelding.UTGAATT_TOKEN, Response.Status.UNAUTHORIZED);
-        }
+        var response = hentValidertToken(tokenString);
 
         List<String> scopes = List.of(response.scope().split(" "));
         var gyldigScope = "nav:inntektsmelding/foreldrepenger";
@@ -68,5 +82,26 @@ public class AuthTjeneste {
         }
 
         KontekstHolder.setKontekst(tokenKontekst);
+    }
+
+    private IntrospectTokenResponse hentValidertToken(TokenString tokenString) {
+        var token = tokenString.token();
+        var cached = tokenCache.get(token);
+        if (cached != null && aktivtToken(cached)) {
+            return cached;
+        }
+        var hentet = tokenKlient.introspectToken(new IntrospectTokenRequest(IdProvider.MASKINPORTEN, token));
+        if (!hentet.active()) {
+            LOG.info("Token er inaktivt. Token introspect respons: {}", hentet.error());
+            tokenCache.remove(token);
+            throw new InntektsmeldingAPIException(EksponertFeilmelding.UTGAATT_TOKEN, Response.Status.UNAUTHORIZED);
+        }
+        tokenCache.put(token, hentet);
+        return hentet;
+    }
+
+    private boolean aktivtToken(IntrospectTokenResponse response) {
+        return response.active() && response.exp() != null
+            && System.currentTimeMillis() < Instant.ofEpochSecond(response.exp()).toEpochMilli();
     }
 }
