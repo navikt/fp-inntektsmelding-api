@@ -9,11 +9,9 @@ import jakarta.ws.rs.core.Response;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import io.opentelemetry.api.trace.Span;
 import no.nav.foreldrepenger.inntektsmelding.api.server.exceptions.EksponertFeilmelding;
 import no.nav.foreldrepenger.inntektsmelding.api.server.exceptions.InntektsmeldingAPIException;
 import no.nav.foreldrepenger.konfig.Environment;
-import no.nav.vedtak.log.mdc.MDCOperations;
 import no.nav.vedtak.sikkerhet.kontekst.KontekstHolder;
 import no.nav.vedtak.sikkerhet.oidc.token.TokenString;
 import no.nav.vedtak.sikkerhet.oidc.token.texas.IdProvider;
@@ -25,7 +23,6 @@ import no.nav.vedtak.util.LRUCache;
 public class AuthTjeneste {
     private static final Environment ENV = Environment.current();
     private static final Logger LOG = LoggerFactory.getLogger(AuthTjeneste.class);
-    static final String SPAN_ATTRIBUTT_CONSUMER_ID = "consumer.id";
     private final LRUCache<String, IntrospectTokenResponse> tokenCache;
     private static final long TOKEN_CACHE_TTL_MS = TimeUnit.MINUTES.toMillis(10);
     private static final int TOKEN_CACHE_STØRRELSE = 10_000;
@@ -56,8 +53,6 @@ public class AuthTjeneste {
 
         var response = hentValidertToken(tokenString);
 
-        settConsumerIdForSporing(response);
-
         List<String> scopes = List.of(response.scope().split(" "));
         var gyldigScope = "nav:inntektsmelding/foreldrepenger";
         boolean harGyldigScope = scopes.stream().anyMatch(s -> s.equals(gyldigScope));
@@ -77,10 +72,11 @@ public class AuthTjeneste {
             response.authorization_details().getFirst().systemuser_id().getFirst());
 
         if (!ENV.isProd()) {
+            var consumerId = response.consumer().id();
             var systemuserOrg = response.authorization_details().getFirst().systemuser_org().id();
             var systemuserId = response.authorization_details().getFirst().systemuser_id().getFirst();
             LOG.info("Token validering vellykket, consumerId: {}, systemuser_org: {}, systemuser_id: {}",
-                response.consumer().id(),
+                consumerId.substring(Math.max(0, consumerId.length() - 3)),
                 systemuserOrg.substring(Math.max(0, systemuserOrg.length() - 3)),
                 systemuserId.substring(Math.max(0, systemuserId.length() - 3)));
         }
@@ -107,15 +103,5 @@ public class AuthTjeneste {
     private boolean aktivtToken(IntrospectTokenResponse response) {
         return response.active() && response.exp() != null
             && System.currentTimeMillis() < Instant.ofEpochSecond(response.exp()).toEpochMilli();
-    }
-
-    // consumerId er LPS-leverandørens orgnummer fra Maskinporten (ikke personopplysning)
-    private static void settConsumerIdForSporing(IntrospectTokenResponse response) {
-        if (response.consumer() == null || response.consumer().id() == null) {
-            return;
-        }
-        var consumerId = response.consumer().id();
-        MDCOperations.putConsumerId(consumerId);
-        Span.current().setAttribute(SPAN_ATTRIBUTT_CONSUMER_ID, consumerId);
     }
 }
