@@ -13,6 +13,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import no.nav.foreldrepenger.inntektsmelding.api.typer.YtelseType;
 
 public record InntektsmeldingRequest(@NotNull @Valid UUID forespoerselId,
@@ -31,8 +32,15 @@ public record InntektsmeldingRequest(@NotNull @Valid UUID forespoerselId,
 
     public record InntektInfo(@NotNull @Min(0) @Max(Integer.MAX_VALUE) @Digits(integer = 20, fraction = 2) BigDecimal beloepPerMaaned, @NotNull List<Endringsaarsak> endringAarsaker) {
         public record Endringsaarsak(@Valid InntektsmeldingRequest.InntektInfo.Endringsaarsak.EndringsaarsakType aarsak,
+                                     @Schema(description = "Datoen endringen gjelder fra og med. "
+                                         + "Påkrevd for NyStilling, NyStillingsprosent, VarigLoennsendring, Tariffendring, Ferie, Permisjon, Permittering og Sykefravaer. "
+                                         + "For Tariffendring og VarigLoennsendring må datoen være før inntektsmeldingens startdato.")
                                      LocalDate fom,
+                                     @Schema(description = "Datoen perioden gjelder til og med. Påkrevd for Ferie, Permisjon, Permittering og Sykefravaer, "
+                                         + "og kan da ikke være før fom. Ikke påkrevd for Tariffendring.")
                                      LocalDate tom,
+                                     @Schema(description = "Datoen endringen ble kjent fra og med. Påkrevd for Tariffendring."
+                                         + "Feltet heter gjelderFra ved innsending, men returneres som bleKjentFom ved henting av inntektsmelding.")
                                      LocalDate gjelderFra) {
             public enum EndringsaarsakType {
                 Bonus,
