@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotNull;
 
 import jakarta.validation.constraints.Pattern;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import no.nav.foreldrepenger.inntektsmelding.api.typer.EndringsårsakDto;
 import no.nav.foreldrepenger.inntektsmelding.api.typer.InnsendingstypeDto;
 import no.nav.foreldrepenger.inntektsmelding.api.typer.InntektsmeldingStatusDto;
@@ -40,7 +41,12 @@ public record InntektsmeldingDto(@NotNull Long loepenr,
     public record RefusjonResponse(@NotNull BigDecimal beloepPerMaaned, @NotNull List<RefusjonEndringResponse> endringer) {
     }
 
-    public record InntektEndringsårsaker(@NotNull EndringsårsakDto aarsak, LocalDate fom, LocalDate tom, LocalDate bleKjentFom) {
+    public record InntektEndringsårsaker(@NotNull EndringsårsakDto aarsak,
+                                        LocalDate fom,
+                                        LocalDate tom,
+                                        @Schema(description = "Datoen endringen ble kjent fra. "
+                                            + "Dato oppgis som gjelderFra ved innsending.")
+                                        LocalDate bleKjentFom) {
     }
 
     public record RefusjonEndringResponse(@NotNull BigDecimal beloepPerMaaned, @NotNull LocalDate fom) {
