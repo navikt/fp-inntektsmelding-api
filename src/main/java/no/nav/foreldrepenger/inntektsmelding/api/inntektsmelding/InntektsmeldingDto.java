@@ -44,7 +44,7 @@ public record InntektsmeldingDto(@NotNull Long loepenr,
     public record InntektEndringsårsaker(@NotNull EndringsårsakDto aarsak,
                                         LocalDate fom,
                                         LocalDate tom,
-                                        @Schema(description = "Datoen endringen ble kjent fra."
+                                        @Schema(description = "Datoen endringen ble kjent fra. "
                                             + "Dato oppgis som gjelderFra ved innsending.")
                                         LocalDate bleKjentFom) {
     }

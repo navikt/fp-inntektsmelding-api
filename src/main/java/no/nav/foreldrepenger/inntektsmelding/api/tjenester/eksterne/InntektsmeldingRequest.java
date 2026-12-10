@@ -39,7 +39,7 @@ public record InntektsmeldingRequest(@NotNull @Valid UUID forespoerselId,
                                      @Schema(description = "Datoen perioden gjelder til og med. Påkrevd for Ferie, Permisjon, Permittering og Sykefravaer, "
                                          + "og kan da ikke være før fom. Ikke påkrevd for Tariffendring.")
                                      LocalDate tom,
-                                     @Schema(description = "Datoen endringen ble kjent fra og med. Påkrevd for Tariffendring."
+                                     @Schema(description = "Datoen endringen ble kjent fra og med. Påkrevd for Tariffendring. "
                                          + "Feltet heter gjelderFra ved innsending, men returneres som bleKjentFom ved henting av inntektsmelding.")
                                      LocalDate gjelderFra) {
             public enum EndringsaarsakType {
