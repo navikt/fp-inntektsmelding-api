@@ -3,6 +3,7 @@ package no.nav.foreldrepenger.inntektsmelding.api.server.auth;
 import java.util.Optional;
 
 import jakarta.annotation.Priority;
+import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.Priorities;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -27,6 +28,7 @@ import no.nav.vedtak.sikkerhet.kontekst.KontekstHolder;
 import no.nav.vedtak.sikkerhet.oidc.token.TokenString;
 
 @Provider
+@ApplicationScoped
 @Priority(Priorities.AUTHENTICATION)
 public class AutentiseringFilter implements ContainerRequestFilter, ContainerResponseFilter {
 

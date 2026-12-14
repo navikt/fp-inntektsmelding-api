@@ -1,17 +1,15 @@
 package no.nav.foreldrepenger.inntektsmelding.api.server.app.api;
 
+import static no.nav.foreldrepenger.inntektsmelding.api.server.app.api.CorrelationIdHeaderOpenApiFilter.CORRELATION_BESKRIVELSE;
+import static no.nav.foreldrepenger.inntektsmelding.api.server.app.api.CorrelationIdHeaderOpenApiFilter.CORRELATION_HEADER_NAME;
+import static no.nav.foreldrepenger.inntektsmelding.api.server.app.api.CorrelationIdHeaderOpenApiFilter.CORRELATION_PARAMETER_COMPONENT;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
 
 import jakarta.ws.rs.ApplicationPath;
-
-import org.glassfish.jersey.server.ResourceConfig;
-import org.glassfish.jersey.server.ServerProperties;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import jakarta.ws.rs.core.Application;
 
 import io.swagger.v3.oas.integration.GenericOpenApiContextBuilder;
 import io.swagger.v3.oas.integration.OpenApiConfigurationException;
@@ -33,33 +31,30 @@ import no.nav.vedtak.server.rest.RestSecureLogFeature;
 import no.nav.vedtak.server.rest.jackson.JacksonContextResolver;
 import no.nav.vedtak.server.rest.jackson.JacksonProviderFeature;
 
-import static no.nav.foreldrepenger.inntektsmelding.api.server.app.api.CorrelationIdHeaderOpenApiFilter.CORRELATION_BESKRIVELSE;
-import static no.nav.foreldrepenger.inntektsmelding.api.server.app.api.CorrelationIdHeaderOpenApiFilter.CORRELATION_HEADER_NAME;
-import static no.nav.foreldrepenger.inntektsmelding.api.server.app.api.CorrelationIdHeaderOpenApiFilter.CORRELATION_PARAMETER_COMPONENT;
-
 @ApplicationPath(ApiConfig.API_URI)
-public class ApiConfig extends ResourceConfig {
+public class ApiConfig extends Application {
 
     public static final String API_URI = "/v1";
-    private static final Logger LOG = LoggerFactory.getLogger(ApiConfig.class);
 
     public ApiConfig() {
-        LOG.info("Initialiserer: {}", API_URI);
-        // Felles rest-oppsett
-        register(JacksonProviderFeature.class);
-        register(JacksonContextResolver.class);
-        // Lokal rest-variant
-        register(JacksonExceptionMapper.class);
-        registerExceptionMappers();
-        // Sikkerhet
-        register(AutentiseringFilter.class);
-
         registerOpenApi();
-        // REST
-        registerClasses(getApplicationClasses());
+    }
 
-        setProperties(getApplicationProperties());
-        LOG.info("Ferdig med initialisering av {}", API_URI);
+    @Override
+    public Set<Class<?>> getClasses() {
+        var classes = new HashSet<>(getApplicationClasses());
+        // Felles rest-oppsett
+        classes.add(JacksonProviderFeature.class);
+        classes.add(JacksonContextResolver.class);
+        // Lokal rest-variant - behold lokale exception mappers pga annet respons-body-objekt enn interne apps
+        classes.add(JacksonExceptionMapper.class);
+        classes.add(RestSecureLogFeature.class);
+        classes.add(LokalRestExceptionMapper.class);
+        classes.add(ConstraintViolationMapper.class);
+        // Sikkerhet
+        classes.add(AutentiseringFilter.class);
+        classes.add(OpenApiRest.class);
+        return Set.copyOf(classes);
     }
 
     private void registerOpenApi() {
@@ -79,7 +74,6 @@ public class ApiConfig extends ResourceConfig {
         }
         oas.getComponents().addParameters(CORRELATION_PARAMETER_COMPONENT, correlationHeader);
 
-
         oas.info(info).addServersItem(new Server())
             .addTagsItem(new Tag().name("Forespørsel om inntektsmelding").description("Endepunkter for å hente forespørsler NAV har sendt til arbeidsgiver"))
             .addTagsItem(new Tag().name("Inntektsmelding").description("Endepunkter for å sende inn og hente inntektsmeldinger"))
@@ -98,28 +92,9 @@ public class ApiConfig extends ResourceConfig {
         } catch (OpenApiConfigurationException e) {
             throw new TekniskException("OPEN-API", e.getMessage(), e);
         }
-
-        register(OpenApiRest.class);
-    }
-
-    void registerExceptionMappers() {
-        // Behold lokale pga annet respons-body-objekt enn interne apps
-        register(RestSecureLogFeature.class);
-        register(LokalRestExceptionMapper.class);
-        register(ConstraintViolationMapper.class);
     }
 
     private Set<Class<?>> getApplicationClasses() {
         return Set.of(ForespørselRest.class, InntektsmeldingRest.class, InntektRest.class);
-    }
-
-    private Map<String, Object> getApplicationProperties() {
-        Map<String, Object> properties = new HashMap<>();
-        // Ref Jersey doc
-        properties.put(ServerProperties.BV_SEND_ERROR_IN_RESPONSE, true);
-        properties.put(ServerProperties.PROCESSING_RESPONSE_ERRORS_ENABLED, true);
-        // Unngår "JAXBContext implementation could not be found" warning fra Jersey
-        properties.put(ServerProperties.WADL_FEATURE_DISABLE, true);
-        return properties;
     }
 }
