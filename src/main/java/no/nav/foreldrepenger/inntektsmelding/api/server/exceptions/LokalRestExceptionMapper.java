@@ -2,7 +2,6 @@ package no.nav.foreldrepenger.inntektsmelding.api.server.exceptions;
 
 import java.util.Set;
 
-import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.ext.ExceptionMapper;
@@ -18,7 +17,6 @@ import no.nav.vedtak.server.rest.RestServerFeilUtils;
  * Legger alltid ved callId så frontend kan vise denne og vi kan finne den igjen i loggene hvis arbeidsgiver melder den inn.
  */
 @Provider
-@ApplicationScoped
 public class LokalRestExceptionMapper implements ExceptionMapper<Throwable> {
 
     private static final Logger LOG = LoggerFactory.getLogger(LokalRestExceptionMapper.class);
